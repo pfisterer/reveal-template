@@ -24,11 +24,12 @@ function stackInfo(stack) {
 }
 
 // Sections of a deck ("sections": { "<data-name>": status } in the deck entry): a section runs from its named slide to the next named slide of the same or a higher level.
-// skip: its slides, its menu item and its chapter overview lines are removed from the presentation. prior, optional: every slide gets the badge, the menu item and the chapter overview lines are greyed out (prior) or in italics (optional).
-function markSections(deck, profile, sections) {
+// skip (and statuses the profile hides with "display"): its slides, its menu item and its chapter overview lines are removed from the presentation. prior, optional: every slide gets the badge, the menu item and the chapter overview lines are greyed out (prior) or in italics (optional).
+// The removal runs before Reveal.initialize (prepareCourseProfile), so the slide numbers in the URL, the menu bar of simplemenu and all other plugins see only the remaining slides; a reload of "#/10" stays on slide 10 of the profile view.
+let prepared = null
+
+function sectionStatuses(stacks, sections) {
 	const names = Object.keys(sections)
-	if (names.length === 0) return
-	const stacks = deck.getHorizontalSlides()
 	const statusOf = new Map()
 	stacks.forEach((stack, h) => {
 		const { name, level } = stackInfo(stack)
@@ -40,69 +41,80 @@ function markSections(deck, profile, sections) {
 			statusOf.set(i, entry.status)
 		}
 	})
-	// removed: skipped sections and those whose status the profile hides ("display", e.g. prior knowledge)
-	const removed = new Set([...statusOf].filter(([, s]) => s === 'skip' || courseHides(profile, s)).map(([h]) => h))
+	return statusOf
+}
 
-	// Old index of a link target ("#/12", "#/12/3" or "#/<id>") and its new index after the removal
-	const indexOf = href => {
-		const m = /^#\/(\d+)/.exec(href || '')
-		if (m) return parseInt(m[1], 10)
-		const target = href && href.startsWith('#/') && document.getElementById(decodeURIComponent(href.slice(2)))
-		const stack = target && target.closest('.slides > section')
-		return stack ? stacks.indexOf(stack) : -1
-	}
-	const newIndex = h => h - [...removed].filter(r => r < h).length
+// Before Reveal.initialize: loads the profile and removes the skipped (or hidden) sections of this deck from the DOM, renumbers the links of the chapter overview and remembers the status of the remaining slides for the badges (markSections)
+export function prepareCourseProfile(slidesEl, deckMeta) {
+	return loadCourseProfile().then(profile => {
+		if (!profile || !slidesEl || !deckMeta || !deckMeta.number) return
+		const sections = courseEntry(profile, 'decks', deckMeta.number + (deckMeta.sub || '')).sections || {}
+		if (Object.keys(sections).length === 0) return
+		const stacks = [...slidesEl.children].filter(c => c.tagName === 'SECTION')
+		const statusOf = sectionStatuses(stacks, sections)
+		const removed = new Set([...statusOf].filter(([, s]) => s === 'skip' || courseHides(profile, s)).map(([h]) => h))
+		const newIndex = h => h - [...removed].filter(r => r < h).length
 
-	// Chapter overview: drop the lines of removed sections (a title with all its sub lines), renumber the others
-	for (const a of [...document.querySelectorAll('.reveal ol.chapter-overview a')]) {
-		const href = a.getAttribute('href')
-		const h = indexOf(href)
-		if (h < 0) continue
-		if (removed.has(h)) {
-			const li = a.classList.contains('co-title') ? a.closest('li') : null
-			;(li || a).remove()
-			continue
+		// Old index of a link target ("#/12", "#/12/3" or "#/<id>")
+		const indexOf = href => {
+			const m = /^#\/(\d+)/.exec(href || '')
+			if (m) return parseInt(m[1], 10)
+			const target = href && href.startsWith('#/') && document.getElementById(decodeURIComponent(href.slice(2)))
+			const stack = target && target.closest('.slides > section')
+			return stack ? stacks.indexOf(stack) : -1
 		}
-		const status = statusOf.get(h)
-		if (status) a.classList.add(`course_link_${status}`)
-		const m = /^#\/(\d+)(.*)$/.exec(href)
-		if (m) a.setAttribute('href', `#/${newIndex(h)}${m[2]}`)
-	}
-	for (const sub of document.querySelectorAll('.reveal ol.chapter-overview .co-sub')) if (!sub.children.length) sub.remove()
 
-	// Badges on the slides that stay
+		// Chapter overview: drop the lines of removed sections (a title with all its sub lines), renumber the others
+		for (const a of [...slidesEl.querySelectorAll('ol.chapter-overview a')]) {
+			const href = a.getAttribute('href')
+			const h = indexOf(href)
+			if (h < 0) continue
+			if (removed.has(h)) {
+				const li = a.classList.contains('co-title') ? a.closest('li') : null
+				;(li || a).remove()
+				continue
+			}
+			const status = statusOf.get(h)
+			if (status) a.classList.add(`course_link_${status}`)
+			const m = /^#\/(\d+)(.*)$/.exec(href)
+			if (m) a.setAttribute('href', `#/${newIndex(h)}${m[2]}`)
+		}
+		for (const sub of slidesEl.querySelectorAll('ol.chapter-overview .co-sub')) if (!sub.children.length) sub.remove()
+
+		for (const h of removed) stacks[h].remove()
+		prepared = { profile, statusOf: new Map([...statusOf].filter(([h]) => !removed.has(h)).map(([h, s]) => [newIndex(h), s])) }
+	}).catch(e => console.log('Course profile: unable to prepare the sections', e))
+}
+
+// After ready: badges on the slides of marked sections, greyed (prior) or italic (optional) menu items
+function markSections(deck, profile) {
+	if (!prepared || prepared.statusOf.size === 0) return
+	const { statusOf } = prepared
+	const stacks = deck.getHorizontalSlides()
 	for (const [h, status] of statusOf) {
-		if (removed.has(h)) continue
 		const stack = stacks[h]
+		if (!stack) continue
 		const leaves = stack.querySelector(':scope > section') ? [...stack.querySelectorAll(':scope > section')] : [stack]
 		for (const slide of leaves) {
 			const b = badge(profile, { status })
 			if (b) slide.appendChild(b)
 		}
 	}
-
-	// Menu bar (built by simplemenu, possibly after this ran): remove the items of removed sections, style the others
+	const indexOf = href => {
+		const m = /^#\/(\d+)/.exec(href || '')
+		if (m) return parseInt(m[1], 10)
+		const target = href && href.startsWith('#/') && href.length > 2 && document.getElementById(decodeURIComponent(href.slice(2)))
+		const stack = target && target.closest('.slides > section')
+		return stack ? stacks.indexOf(stack) : -1
+	}
 	const menu = () => {
 		for (const a of document.querySelectorAll('.menubar .menu > li > a')) {
 			const h = indexOf(a.getAttribute('href'))
-			if (removed.has(h)) a.closest('li').remove()
-			else if (statusOf.has(h)) a.classList.add(`course_link_${statusOf.get(h)}`)
-		}
-		// brackets of sub-sections (reveal-plugin-navigation.js) left without items
-		for (const open of document.querySelectorAll('.menubar .menu > li.sm-bracket-open')) {
-			const next = open.nextElementSibling
-			if (next && next.classList.contains('sm-bracket-close')) { open.remove(); next.remove() }
+			if (statusOf.has(h)) a.classList.add(`course_link_${statusOf.get(h)}`)
 		}
 	}
 	menu()
 	setTimeout(menu, 500)
-
-	if (removed.size === 0) return
-	const current = deck.getIndices()
-	for (const h of removed) stacks[h].remove()
-	deck.sync()
-	if (removed.has(current.h)) deck.slide(Math.min(newIndex(current.h), deck.getHorizontalSlides().length - 1), 0)
-	else if (current.h !== newIndex(current.h)) deck.slide(newIndex(current.h), current.v)
 }
 
 // Picker for the course profile (key U): arrow keys or click, Enter selects, Escape or U closes
@@ -190,8 +202,8 @@ export default () => {
 					const deckBadge = meta.number && firstSlide && badge(profile, courseEntry(profile, 'decks', meta.number + (meta.sub || '')))
 					if (deckBadge) firstSlide.appendChild(deckBadge)
 
-					// Sections of this deck listed in the profile
-					if (meta.number) markSections(deck, profile, courseEntry(profile, 'decks', meta.number + (meta.sub || '')).sections || {})
+					// Sections of this deck listed in the profile (removed before the start by prepareCourseProfile)
+					markSections(deck, profile)
 
 					// Exercise slides listed in the profile
 					for (const id of Object.keys(profile.exercises || {})) {

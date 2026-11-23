@@ -13,7 +13,7 @@ import AsciinemaPlugin from './plugins/reveal-plugin-asciinema.js';
 import QuickNavPlugin from './plugins/reveal-plugin-quick-nav.js';
 import FeedbackPlugin from './plugins/reveal-plugin-feedback.js';
 import NavigationPlugin from './plugins/reveal-plugin-navigation.js';
-import CourseProfilePlugin from './plugins/reveal-plugin-course-profile.js';
+import CourseProfilePlugin, { prepareCourseProfile } from './plugins/reveal-plugin-course-profile.js';
 import ContentsPlugin from './plugins/reveal-plugin-contents.js';
 
 // Stylesheets — bundled and minified by Vite into a single hashed CSS file;
@@ -314,7 +314,9 @@ export function initRevealFromPage(opts = {}) {
 
 		installSessionProbe()
 
-		return Reveal.initialize(finalOptions)
+		// The course profile removes its skipped sections before Reveal reads the slides and the URL, so slide numbers, menu bar and plugins all see the profile view
+		return prepareCourseProfile(document.querySelector('.reveal .slides'), pageConfig.deck)
+			.then(() => Reveal.initialize(finalOptions))
 	}).catch(error => {
 		console.error("Unable to load dependencies: ", error)
 	})
