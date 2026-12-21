@@ -9,6 +9,8 @@ Example:
 <span data-prefix-url data-convert-to-inline-code="bash">code/k8s-simple/pod-demo-busybox.yaml</span>
 */
 
+import { publicBaseUrl } from './public-base-url.js'
+
 const dir_tree = {
 	id: 'prefix_url',
 	init: (deck) => {
@@ -17,9 +19,8 @@ const dir_tree = {
 			for (let el of deck.getRevealElement().querySelectorAll("[data-prefix-url]")) {
 				const convertToInlineCode = el.getAttribute('data-convert-to-inline-code')
 				const attribute = el.getAttribute('data-prefix-url')
-				// Directory the deck page lives in (flat layout: /talks/cloud/<slug>
-				// -> /talks/cloud/), so prefixed paths like code/... resolve correctly.
-				const urlPath = new URL('.', window.location.origin + window.location.pathname).href
+				// Directory the deck page lives in (flat layout: /talks/cloud/<slug> -> /talks/cloud/), so prefixed paths like code/... resolve correctly; on print pages the public homepage instead of the temporary render server
+				const urlPath = publicBaseUrl()
 				const prefix = attribute || urlPath
 
 				if (convertToInlineCode) {

@@ -178,7 +178,8 @@ function redirectHtml(firstSlug) {
 <head>
 	<meta charset="utf-8">
 	<script>location.replace('${firstSlug}' + location.search + location.hash)</script>
-	<meta http-equiv="refresh" content="0; url=${firstSlug}">
+	<!-- Only without JavaScript: the refresh drops ?query and #hash, and on mobile browsers it overtook location.replace (A and the agenda link landed on the title slide instead of #/agenda) -->
+	<noscript><meta http-equiv="refresh" content="0; url=${firstSlug}"></noscript>
 </head>
 <body><a href="${firstSlug}">Continue to the slides</a></body>
 </html>

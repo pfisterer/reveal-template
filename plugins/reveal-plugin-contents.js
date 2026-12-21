@@ -3,12 +3,13 @@
 
 	It covers the whole window like a page; key I opens and closes it, Escape or the close button closes it. ?contents in the URL opens it on load, also together with a course profile (e.g. index.html?profile=<id>&contents; the start page keeps the query when it redirects).
 	With a course profile (course-profile.js), decks and sections follow its status like the agenda and the menu: prior knowledge greyed out, optional in italics, skipped struck through (skipped decks without their sections); statuses the profile hides ("display") are left out.
-	Every line links to its slide; links into the current deck jump there directly (skipped sections are removed from the deck, so slide numbers can differ from toc.json).
+	Every line links to its slide, every deck title is followed by the print and PDF icons of the agenda (with a course profile its variant without skipped sections), and a link next to the kicker goes to the agenda; links into the current deck jump there directly (skipped sections are removed from the deck, so slide numbers can differ from toc.json).
 	The search field above searches the text of all slides (search.json, search-core.js); while it is not empty, the hits replace the outline, grouped by deck in the order of the lecture. Skipped decks and sections of the course profile are left out. ?contents=<term> opens the overlay with a search; the quick navigation (key Q) hands its term over the same way.
  */
 
 import { loadCourseProfile, courseEntry, courseHides, courseResetLink } from './course-profile.js'
 import { fromIndex, createSearch, searchHelpHtml, highlight, snippet, goTo, resumePendingJump } from './search-core.js'
+import { deckFileLinks } from './reveal-plugin-show-toc.js'
 
 // Encode a relative path per segment
 function encodePath(p) {
@@ -101,18 +102,19 @@ function render(toc, profile) {
 		return `<div class="contents_deck${isChapter ? ' contents_chapter' : ''}${cls}">
 			<div class="contents_no">${escapeHtml(no)}</div>
 			<div class="contents_body">
-				<div class="contents_deck_title"><a href="${encodePath(deck.path)}">${escapeHtml(deck.title)}</a>${statusNote(entry.status)}</div>
+				<div class="contents_deck_title"><a href="${encodePath(deck.path)}">${escapeHtml(deck.title)}</a>${statusNote(entry.status)}<span class="contents_files">${deckFileLinks(deck, profile)}</span></div>
 				${sectionList(deck, entry)}
 			</div>
 		</div>`
 	}
 
-	const outline = groups.map(g => `<div class="contents_group">${[g.chapter ? deckBlock(g.chapter, true) : '', ...g.decks.map(d => deckBlock(d, false))].join('')}</div>`).join('')
+	// A chapter whose decks the profile all hides leaves no empty group (with its hairline) behind
+	const outline = groups.map(g => [g.chapter ? deckBlock(g.chapter, true) : '', ...g.decks.map(d => deckBlock(d, false))].join('')).filter(Boolean).map(html => `<div class="contents_group">${html}</div>`).join('')
 	const course = profile
 		? `<div class="contents_course">${escapeHtml(profile.title)}${['prior', 'optional', 'skip'].filter(s => !courseHides(profile, s)).map(s => `<span class="contents_key contents_${s}">${{ prior: 'prior knowledge', optional: 'optional', skip: 'not covered' }[s]}</span>`).join('')}<a href="${courseResetLink()}">full contents</a></div>`
 		: ''
 	const search = '<input type="search" class="contents_search" placeholder="Search all slides" autocomplete="off" spellcheck="false" aria-label="Search all slides">'
-	return { head: `<div class="contents_head"><div class="contents_topline"><div class="contents_kicker">Contents</div><span class="contents_searchbox">${search}${searchHelpHtml()}</span></div><div class="contents_title">${escapeHtml(toc.title || '')}</div>${course}<button type="button" class="contents_close" title="Close (Esc)">&times;</button></div>`, outline }
+	return { head: `<div class="contents_head"><div class="contents_topline"><div class="contents_kicker">Contents<a class="contents_agenda" href="./#/agenda" title="Agenda (key A)">Agenda</a></div><span class="contents_searchbox">${search}${searchHelpHtml()}</span></div><div class="contents_title">${escapeHtml(toc.title || '')}</div>${course}<button type="button" class="contents_close" title="Close (Esc)">&times;</button></div>`, outline }
 }
 
 // Documents of search.json that the course profile shows: no skipped decks and sections, none the profile hides ("display")
@@ -213,6 +215,13 @@ export default () => {
 		document.addEventListener('keydown', onKey, true)
 		overlay.addEventListener('click', e => {
 			if (e.target.closest('.contents_close')) return close()
+			// Agenda: in this deck jump there, otherwise the link goes via the root page (like key A)
+			if (e.target.closest('.contents_agenda') && document.getElementById('agenda')) {
+				e.preventDefault()
+				close()
+				window.location.hash = '#/agenda'
+				return
+			}
 			const hit = e.target.closest('a[data-hit]')
 			if (hit && hits[+hit.getAttribute('data-hit')]) {
 				e.preventDefault()

@@ -115,6 +115,13 @@ async function convert_to_pdf_single(todo) {
 		console.error(`Unable to find selector ${selector} on ${todo.presentation_url}`)
 	}
 
+	// The print page sets window.farbergPrintReady once the code snippets are loaded and the links point to the public homepage (init-reveal.js)
+	try {
+		await page.waitForFunction('window.farbergPrintReady === true', { timeout: 60000 })
+	} catch (e) {
+		console.error(`Print page did not report ready on ${todo.presentation_url}, printing anyway`)
+	}
+
 	if (verbose)
 		console.log(`Converting ${todo.md_file} to ${todo.pdf_file} using ${todo.presentation_url}`)
 

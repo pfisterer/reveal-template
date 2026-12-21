@@ -1,5 +1,6 @@
 // Dennis' plugins
-import ShowCodeSnippets from './plugins/reveal-plugin-show-code-snippets.js';
+import ShowCodeSnippets, { codeSnippetsLoaded } from './plugins/reveal-plugin-show-code-snippets.js';
+import { absolutizeLinksForPrint } from './plugins/public-base-url.js';
 import ShowAttribution from './plugins/reveal-plugin-show-attribution.js';
 import ShowToc from './plugins/reveal-plugin-show-toc.js';
 import ShowQrCode from './plugins/reveal-plugin-show-qr-code.js';
@@ -317,7 +318,21 @@ export function initRevealFromPage(opts = {}) {
 		// The course profile removes its skipped sections before Reveal reads the slides and the URL, so slide numbers, menu bar and plugins all see the profile view
 		return prepareCourseProfile(document.querySelector('.reveal .slides'), pageConfig.deck)
 			.then(() => Reveal.initialize(finalOptions))
+			.then(() => isPrint ? printReady() : undefined)
 	}).catch(error => {
 		console.error("Unable to load dependencies: ", error)
+		// Let a waiting PDF renderer go on instead of running into its timeout
+		if (isPrint) window.farbergPrintReady = true
 	})
+}
+
+// Print pages: the PDF renderer (Gotenberg with waitForExpression, or dennis_generate_pdfs) waits for window.farbergPrintReady. It becomes true once the code snippets are loaded, the links point to the public homepage instead of the temporary render server, and the fonts are ready.
+async function printReady() {
+	// At most 30 s: a snippet plugin that failed before it finished must not keep the renderer waiting until its own timeout
+	await Promise.race([codeSnippetsLoaded, new Promise(resolve => setTimeout(resolve, 30000))])
+	absolutizeLinksForPrint(document.querySelector('.reveal'))
+	if (document.fonts && document.fonts.ready)
+		await document.fonts.ready
+	await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+	window.farbergPrintReady = true
 }

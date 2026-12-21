@@ -339,6 +339,10 @@ function enableInlineCodeCopy(slidesEl) {
 	});
 }
 
+// Resolves once every a[data-code] has been replaced (or shown as an error); print pages wait for it before they report themselves ready for the PDF renderer
+let resolveSnippetsLoaded
+export const codeSnippetsLoaded = new Promise(resolve => { resolveSnippetsLoaded = resolve })
+
 export default () => {
 	return {
 		id: 'show_code_snippets',
@@ -389,7 +393,9 @@ export default () => {
 					}
 				}
 
-				for (let el of deck.getRevealElement().querySelectorAll("a[data-code]")) {
+				// All snippets load in parallel: one after another took several seconds on decks with many of them, and the PDF renderer printed the slides before the last ones arrived
+				let reloading = false
+				const loadSnippet = async (el) => {
 					//console.log(`Loading code snippets, looking at`, el)
 					let language = el.getAttribute("data-code");
 					let url = el.getAttribute("href");
@@ -405,27 +411,26 @@ export default () => {
 
 					if (!url) {
 						showError(el, "No URL provided in elements innerText")
-						continue
+						return
 					}
 
 					try {
 						const sameOrigin = new URL(url, window.location.href).origin === window.location.origin
 						const response = await fetch(url, { "cache": "no-store", "credentials": sameOrigin ? "include" : "omit" })
 						if (response.status === 401) {
-							console.log("Authentication required (show-code-snippets), reloading page");
-							window.location.reload();
+							reloading = true
 							return;
 						}
 						if (!response.ok) {
 							showError(el, `HTTP ${response.status} loading ${url}`)
-							continue
+							return
 						}
 						const text = await response.text()
 						let code = extractBeginEndSnippet(text, beginMarker, endMarker, beginNth, includeMarkers, outdentCode)
 
 						if (!code) {
 							showError(el, `No content extracted from ${url} (begin=${beginMarker}, end=${endMarker})`)
-							continue
+							return
 						}
 
 						if (outdentCode)
@@ -443,6 +448,15 @@ export default () => {
 						console.error(`show-code-snippets: failed to load ${url}:`, err)
 						showError(el, `Failed to load ${url}: ${err.message}`)
 					}
+				}
+				try {
+					await Promise.all([...deck.getRevealElement().querySelectorAll("a[data-code]")].map(loadSnippet))
+				} finally {
+					if (reloading) {
+						console.log("Authentication required (show-code-snippets), reloading page");
+						window.location.reload();
+					} else
+						resolveSnippetsLoaded()
 				}
 
 				// First pass for the slide that is visible at startup.

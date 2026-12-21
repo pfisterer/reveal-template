@@ -26,6 +26,16 @@ function encodePath(p) {
 	return p.split('/').map(encodeURIComponent).join('/')
 }
 
+// Print and PDF icons of a deck; with a course profile, a deck with skipped sections links its print variant and PDF without them (dennis_build, CI). Also used by the contents overlay (reveal-plugin-contents.js)
+export function deckFileLinks(deck, profile) {
+	const variant = (profile && (deck.profiles || {})[profile.id]) || {}
+	const printPath = variant.printPath || deck.printPath
+	const pdfPath = variant.printPath ? variant.pdf : deck.pdf
+	const print = printPath ? `<a href='${encodePath(printPath)}' title="Print version"><img src="${printerSymbolUrl}" alt="Print"></a>` : ''
+	const pdf = pdfPath ? `<a href='${encodePath(pdfPath)}' title="PDF"><img src="${pdfSymbolUrl}" alt="PDF"></a>` : ''
+	return print + pdf
+}
+
 function renderToc(toc, profile) {
 	// One group per chapter (a deck without sub letter) with its sub-chapters; with more than 11 entries the groups flow into two columns
 	// Decks whose status the profile hides ("display") are left out
@@ -44,18 +54,12 @@ function renderToc(toc, profile) {
 		const plan = !profile ? '' : entry.status === 'optional'
 			? ['optional', formatCourseDate(entry.date)].filter(Boolean).join(', ')
 			: (entry.status === 'core' ? formatCourseDate(entry.date) : '')
-		// With a course profile, a deck with skipped sections links its print variant and PDF without them (dennis_build, CI)
-		const variant = (profile && (deck.profiles || {})[profile.id]) || {}
-		const printPath = variant.printPath || deck.printPath
-		const pdfPath = variant.printPath ? variant.pdf : deck.pdf
-		const print = `<a href='${encodePath(printPath)}' title="Print version"><img src="${printerSymbolUrl}" alt="Print"></a>`
-		const pdf = pdfPath ? `<a href='${encodePath(pdfPath)}' title="PDF"><img src="${pdfSymbolUrl}" alt="PDF"></a>` : ''
 		return `
 			<div class="toc_row ${isSub ? 'toc_row_sub' : 'toc_row_chapter'}${status}">
 				<span class="toc_no">${isSub ? deck.sub : (deck.number || '')}</span>
 				<a class="toc_title" href='${encodePath(deck.path)}'>${deck.title}</a>
 				<span class="toc_plan">${plan}</span>
-				<span class="toc_files">${print}${pdf}</span>
+				<span class="toc_files">${deckFileLinks(deck, profile)}</span>
 			</div>`
 	}
 

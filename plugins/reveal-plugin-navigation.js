@@ -11,12 +11,19 @@
 
 	Menu bar (built by simplemenu from data-name): slides with data-level="2" or deeper, the attribute the chapter overview uses, are sub-sections of the entry before them; their menu items are wrapped in light brackets, e.g. "Package Management [ Kustomize Helm Exercise 1 ] Tilt".
 
+	Touch devices (no hover, coarse pointer): the keys are out of reach there, so a small list button at the left end of the bottom strip opens the contents overlay (reveal-plugin-contents.js), which has the search over all slides, every chapter and section, the print and PDF links and a link to the agenda. Styles: .touch-nav in css/dhbw.css (hidden on devices with a mouse).
+
+	Scroll view (reveal switches to it below 435px width, i.e. phones in portrait): reveal hides the slide number there and stops updating it; it is shown and written here.  reveal's slide(h) without a vertical index does not scroll there, so links like #/agenda or #/11 stayed on the first slide, on load and on a hash change (key A, the agenda link of the contents overlay). The hash is resolved here and passed on with v = 0.
+
 	Keys: A goes to the agenda (#agenda in this deck, otherwise via the root page), O to the chapter overview slide (<div data-chapter-overview>; without one, O keeps reveal's slide overview, also on ESC).
 
 	Help ("?"): reveal renders it from its built-in list of default shortcuts plus the key bindings registered with a description. Overrides are not reflected there (e.g. the chalkboard takes B, which reveal still lists as "Pause"), and reveal does not expose that list, so the rendered table is corrected right after it opens.
 
 	Styles: .vertical-tab, .vertical-bar and .menubar li.sm-bracket in css/dhbw.css
  */
+
+// The hash the page was opened with: in the scroll view reveal resets it to #/ before 'ready'
+const initialHash = window.location.hash
 
 const helpFixes = {
 	// reveal's key label (spaces removed) -> replacement rows
@@ -125,15 +132,57 @@ export default () => {
 				if (table) fixHelpTable(table)
 			}).observe(document.body, { childList: true, subtree: true })
 
+			// Number of main slides, counted before reveal's scroll view regroups the sections (getHorizontalSlides() is wrong there)
+			const total = deck.getSlidesElement().querySelectorAll(':scope > section').length
+			const numberParts = (h, v) => [v > 0 ? `${h + 1}.${v}` : `${h + 1}`, ' / ', total]
+			// Scroll view: reveal hides and no longer updates the slide number (css/dhbw.css shows it again), so it is written here
+			function updateScrollNumber() {
+				if (!deck.isScrollView || !deck.isScrollView()) return
+				const el = deck.getRevealElement().querySelector('.slide-number')
+				const { h, v } = deck.getIndices()
+				if (el) el.textContent = numberParts(h, v || 0).join('')
+			}
+			deck.on('slidechanged', updateScrollNumber)
+
+			// Scroll view: go to the slide of the hash (#/<id> or #/<h>/<v>) with an explicit vertical index
+			function slideFromHash(hash = window.location.hash) {
+				if (!deck.isScrollView || !deck.isScrollView()) return
+				const parts = decodeURIComponent(hash.replace(/^#\/?/, '')).split('/')
+				if (!parts[0]) return
+				let h, v
+				if (/^\d+$/.test(parts[0])) {
+					h = +parts[0]
+					v = +(parts[1] || 0)
+				} else {
+					const el = document.getElementById(parts[0])
+					const slide = el && el.closest('section')
+					if (!slide) return
+					;({ h, v } = deck.getIndices(slide))
+				}
+				deck.slide(h, v || 0)
+			}
+			window.addEventListener('hashchange', () => slideFromHash())
+
 			// The stacks and the menu bar only exist once the markdown is rendered and simplemenu ran
 			deck.on('ready', () => {
+				requestAnimationFrame(() => { slideFromHash(initialHash); updateScrollNumber() })
+				if (deck.getConfig().view !== 'print' && !/print-pdf/gi.test(window.location.search)) {
+					const button = document.createElement('a')
+					button.className = 'touch-nav'
+					button.href = '?contents'
+					button.title = 'Contents, search, agenda and PDFs'
+					button.setAttribute('aria-label', button.title)
+					button.setAttribute('data-open-contents', '')
+					button.innerHTML = '<i class="fa-solid fa-list-ul" aria-hidden="true"></i>'
+					document.body.appendChild(button)
+				}
 				markVerticalSlides(deck)
 
 				// reveal shows the total only when it is a number; the first part may contain HTML
 				deck.configure({
 					slideNumber: (slide) => {
 						const { h, v } = deck.getIndices(slide)
-						return [v > 0 ? `${h + 1}.${v}` : `${h + 1}`, ' / ', deck.getHorizontalSlides().length]
+						return numberParts(h, v)
 					}
 				})
 

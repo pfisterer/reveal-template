@@ -1269,6 +1269,13 @@ ul.dirtree ul ul ul li {
   opacity: 0.9;
 }
 
+/* Touch devices have no hover that would bring the icons up: show them almost fully right away */
+@media (hover: none) {
+  .reveal .toc_files {
+    opacity: 0.8;
+  }
+}
+
 .reveal .toc_row:hover {
   background: #f4f5f6;
 }
@@ -1730,6 +1737,48 @@ ul.dirtree ul ul ul li {
   color: #33393d;
 }
 
+/* Link to the agenda next to the kicker */
+.contents_box a.contents_agenda {
+  margin-left: 14px;
+  color: #8a9195;
+  text-decoration: underline;
+  text-decoration-color: #c5c9cc;
+}
+
+.contents_box a.contents_agenda:hover {
+  color: #e2001a;
+}
+
+/* Print and PDF icons right-aligned in the line of the deck title, quiet like in the agenda until the pointer is on the deck */
+.contents_deck_title:has(.contents_files) {
+  display: flex;
+  align-items: baseline;
+}
+
+.contents_files {
+  margin-left: auto;
+  padding-left: 10px;
+  white-space: nowrap;
+  opacity: 0.35;
+  transition: opacity 0.15s;
+}
+
+.contents_deck:hover .contents_files {
+  opacity: 0.9;
+}
+
+.contents_files img {
+  height: 0.75em;
+  margin: 0 0 0 0.35em;
+  vertical-align: baseline;
+}
+
+@media (hover: none) {
+  .contents_files {
+    opacity: 0.8;
+  }
+}
+
 /* One group per chapter, hairline between the groups like the agenda */
 .contents_group {
   padding: 14px 0 10px;
@@ -1943,4 +1992,96 @@ ul.dirtree ul ul ul li {
 /* Until reveal.js is ready, the raw slides lie on top of each other and the last one (e.g. "Lab Setup") flashes up; hide them until then. The print version gets no "ready" class but "print-pdf" on <html>. */
 html:not(.print-pdf) .reveal:not(.ready) .slides {
   visibility: hidden;
+}
+
+/* Touch devices: list button in the bottom strip left of the feedback button, opens the contents overlay (reveal-plugin-navigation.js); the attribution moves left to make room */
+.touch-nav {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .touch-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    right: calc(var(--fb-right, 66px) + 18px);
+    bottom: calc(var(--dhbw-strip-bottom) - 6px);
+    width: 32px;
+    height: 32px;
+    z-index: 300;
+    font-size: 14px;
+    /* the strip color like the slide number; the solid glyph looks much darker than the thin digits at full strength */
+    color: var(--dhbw-strip-color);
+    opacity: 0.6;
+    text-decoration: none;
+  }
+
+  attribution {
+    right: calc(var(--fb-right, 66px) + 56px);
+  }
+
+  /* The menu bar ends before the button, the feedback button and the slide number and scrolls sideways instead of running under them */
+  .menubar {
+    left: 0 !important;
+    right: calc(var(--fb-right, 66px) + 56px) !important;
+    width: auto !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .menubar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .menubar > ul {
+    flex-wrap: nowrap !important;
+    white-space: nowrap;
+  }
+}
+
+/* Scroll view (reveal below 435px width): reveal hides the slide number there; keep it, fixed in the bottom strip like in the presentation */
+.reveal-viewport.reveal-scroll .reveal .slide-number {
+  display: block !important;
+  position: fixed;
+}
+
+/* Contents overlay on phones: less margin, the search field on its own line below the kicker (it ran into the close button), smaller title, narrower number column */
+@media (max-width: 600px) {
+  .contents_box {
+    padding: 0 16px 48px;
+  }
+
+  .contents_head {
+    padding-top: 20px;
+  }
+
+  .contents_close {
+    top: 14px;
+    right: -4px;
+  }
+
+  .contents_topline {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .contents_searchbox {
+    flex: 1 0 100%;
+    max-width: none;
+  }
+
+  .contents_search {
+    flex: 1;
+    width: auto;
+  }
+
+  .contents_title {
+    font-size: 22px;
+  }
+
+  .contents_deck {
+    grid-template-columns: 2.4em 1fr;
+  }
 }
