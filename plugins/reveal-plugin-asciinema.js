@@ -19,9 +19,10 @@ function initSlide(asciinemaCreate, slide) {
 		div.setAttribute('data-farberg-asciinema', 'true')
 		if (style) div.setAttribute('style', style)
 
-		players.push(asciinemaCreate(source, div, JSON.parse(conf)))
-
+		// Insert before creating the player: asciinema-player >= 3.19 reads the theme colors via getComputedStyle on mount, which is empty for a detached element (falls back to all black)
 		el.parentNode.insertBefore(div, el.nextSibling)
+
+		players.push(asciinemaCreate(source, div, JSON.parse(conf)))
 	}
 
 	return players

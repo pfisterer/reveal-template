@@ -1978,9 +1978,9 @@ ul.dirtree ul ul ul li {
   font-weight: normal;
 }
 
-/* The player draws its text in a <pre> that spans the terminal (inset: 0); the code block rule .reveal pre { width: 95% } would make it narrower and cut off the last columns */
+/* The player draws its text in a <pre> as wide as the terminal; the code block rule .reveal pre { width: 95% } would make it narrower and cut off the last columns. Since asciinema-player 3.19 the <pre> no longer spans via inset: 0 (right is auto), so width: auto would shrink it to 0 (all rows are absolutely positioned); restate the player's own width instead. */
 .reveal div.ap-term pre.ap-term-text {
-  width: auto;
+  width: calc(var(--term-cols) * 1ch);
 }
 
 .reveal [data-farberg-asciinema] .ap-player {
